@@ -49,32 +49,3 @@ func RateLimiter(redisClient *redis.Client, limit int, window time.Duration) fun
 		}
 	}
 }
-
-//func RateLimiter(redisClient *redis.Client, limit int, window time.Duration) func(http.HandlerFunc) http.HandlerFunc {
-//	return func(next http.HandlerFunc) http.HandlerFunc {
-//		return func(w http.ResponseWriter, r *http.Request) {
-//			ctx := r.Context()
-//			ip := r.RemoteAddr
-//
-//			key := "ratelimit:" + ip
-//			count, err := redisClient.Incr(ctx, key).Result()
-//			if err != nil {
-//				// Fail open: if Redis errors, allow the request rather than blocking users
-//				next(w, r)
-//				return
-//			}
-//
-//			// Set expiration window on the first request from this IP
-//			if count == 1 {
-//				_ = redisClient.Expire(ctx, key, window).Err()
-//			}
-//
-//			if count > int64(limit) {
-//				http.Error(w, "Rate limit exceeded. Too many requests.", http.StatusTooManyRequests)
-//				return
-//			}
-//
-//			next(w, r)
-//		}
-//	}
-//}
