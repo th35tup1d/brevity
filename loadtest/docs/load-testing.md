@@ -1,4 +1,4 @@
-## Baseline rate selection
+\## Baseline rate selection
 
 ### Method
 Before the baseline, I ran a short probe to find the rate at which the redirect
