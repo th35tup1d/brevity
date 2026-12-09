@@ -44,3 +44,8 @@ this same rate.
 Single machine; the load generator shares CPU with the application, Postgres,
 Redis, and Kafka. Absolute numbers are specific to this setup and should be
 compared only against other runs in this document.
+
+### Results
+
+Run	           Change	Rate	    p50	         p95	              p99	        Error rate
+001 baseline	none	2,000 req/s	1.03	1.80 (1.70 to 1.88)	4.03 (3.43 to 4.48)	    0%

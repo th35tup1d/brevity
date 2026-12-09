@@ -3,7 +3,8 @@ import { check } from 'k6';
 import { SharedArray } from 'k6/data';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
-const RATE = parseInt(__ENV.RATE || '3000');   // target requests/second
+const RATE = parseInt(__ENV.RATE || '2000');   // target requests/second
+const HOLD = __ENV.HOLD || '2m';
 
 // Loaded once and shared by all VUs
 const codes = new SharedArray('codes', () => JSON.parse(open('./codes.json')));
@@ -18,7 +19,7 @@ export const options = {
       maxVUs: 1000,
       stages: [
         { duration: '10s', target: RATE },  // ramp up
-        { duration: '30s', target: RATE },  // hold
+        { duration: HOLD, target: RATE },  // hold
         { duration: '5s',  target: 0 },     // ramp down
       ],
     },

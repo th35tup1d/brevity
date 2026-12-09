@@ -1,0 +1,11 @@
+run: 001
+date: Dec 9, 2026                      # the day you ran it
+commit: fb6f15b                       # output of: git rev-parse --short HEAD
+scenario: redirect only, skewed picks over seeded codes, cache on
+target_rate: 2000 req/s
+duration: 10 s ramp-up, 2 min hold at 2000 req/s, 5 s ramp-down
+seed_size: 100,000 URLs (seed000001 to seed100000), Redis preloaded with all 100,000
+wsl2_limits: 8 logical processors, 2.8 GiB RAM, 1 GiB swap (default limits)
+warmup: warmup.js 15 s at 200 req/s, then wait_for_drain.sh (lag 0, rows stable), then 30 s pause
+repeats: 3 (r1, r2, r3)
+notes: rate limiter not applied to redirect route
