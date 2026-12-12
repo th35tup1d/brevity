@@ -17,6 +17,7 @@ services:
       - REDIS_ADDR=redis:6379
       - REDIS_PASSWORD=${REDIS_PASSWORD}
       - REDIS_HOST=redis
+      - CACHE_ENABLED=${CACHE_ENABLED:-true}
     depends_on:
       postgres:
         condition: service_healthy

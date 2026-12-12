@@ -105,7 +105,10 @@ func main() {
 		RedisClient: redisClient,
 		KafkaWriter: kafkaWriter,
 		URLSvc:      urlSvc,
+		CacheEnabled: os.Getenv("CACHE_ENABLED") != "false",
 	}
+	
+	log.Printf("Redirect cache enabled: %v", urlHandler.CacheEnabled)
 	
 	log.Println("--> 🚀 Starting Kafka analytics consumer worker...")
 	go func() {

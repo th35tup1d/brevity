@@ -23,6 +23,7 @@ type URLHandler struct {
     RedisClient *redis.Client
     KafkaWriter *kafka.Writer 
     URLSvc      *service.URLService
+	CacheEnabled bool
 }
 
 func NewURLHandler(urlSvc *service.URLService, db *pgxpool.Pool, rdb *redis.Client) *URLHandler {
@@ -255,56 +256,58 @@ func (h *URLHandler) Redirect(w http.ResponseWriter, r *http.Request) {
 	log.Printf("--> [2] Checking Redis cache for key: '%s'", cacheKey)
 
 	// 2. Try Redis Cache
-	cachedURL, err := h.RedisClient.Get(ctx, cacheKey).Result()
-	if err == nil && cachedURL != "" {
-		log.Printf("--> 🔥 [CACHE HIT] Found '%s' in Redis! Redirecting instantly to: '%s'", shortCode, cachedURL)
+	if h.CacheEnabled {
+		cachedURL, err := h.RedisClient.Get(ctx, cacheKey).Result()
+		if err == nil && cachedURL != "" {
+			log.Printf("--> 🔥 [CACHE HIT] Found '%s' in Redis! Redirecting instantly to: '%s'", shortCode, cachedURL)
 
-		// Asynchronously publish click event to Kafka on Cache Hit
-		go func() {
-			bgCtx := context.Background()
-			referrer := r.Header.Get("Referer")
-			if referrer == "" {
-				referrer = "Direct"
-			}
+			// Asynchronously publish click event to Kafka on Cache Hit
+			go func() {
+				bgCtx := context.Background()
+				referrer := r.Header.Get("Referer")
+				if referrer == "" {
+					referrer = "Direct"
+				}
 
-			country := r.Header.Get("CF-IPCountry")
-			if country == "" {
-				country = "BD"
-			}
+				country := r.Header.Get("CF-IPCountry")
+				if country == "" {
+					country = "BD"
+				}
 
-			device := parseDeviceType(r.UserAgent())
+				device := parseDeviceType(r.UserAgent())
 
-			event := models.ClickEvent{
-				ShortCode: shortCode,
-				Timestamp: time.Now(),
-				UserAgent: r.UserAgent(),
-				IPAddress: r.RemoteAddr,
-				Referrer:  referrer,
-				Country:   country,
-				Device:    device,
-			}
+				event := models.ClickEvent{
+					ShortCode: shortCode,
+					Timestamp: time.Now(),
+					UserAgent: r.UserAgent(),
+					IPAddress: r.RemoteAddr,
+					Referrer:  referrer,
+					Country:   country,
+					Device:    device,
+				}
 
-			payload, err := json.Marshal(event)
+				payload, err := json.Marshal(event)
+				if err != nil {
+					log.Printf("--> ⚠️ [KAFKA] Failed to marshal click event: %v", err)
+					return
+				}
+
+				err = h.KafkaWriter.WriteMessages(bgCtx, kafka.Message{
+					Key:   []byte(shortCode),
+					Value: payload,
+				})
+				if err != nil {
+					log.Printf("--> ⚠️ [KAFKA] Failed to write click event: %v", err)
+				}
+			}()
+
+			http.Redirect(w, r, cachedURL, http.StatusTemporaryRedirect)
+			return
+		}
+	
 			if err != nil {
-				log.Printf("--> ⚠️ [KAFKA] Failed to marshal click event: %v", err)
-				return
+				log.Printf("--> ❄️ [CACHE MISS] Redis get returned error (normal if first time): %v", err)
 			}
-
-			err = h.KafkaWriter.WriteMessages(bgCtx, kafka.Message{
-				Key:   []byte(shortCode),
-				Value: payload,
-			})
-			if err != nil {
-				log.Printf("--> ⚠️ [KAFKA] Failed to write click event: %v", err)
-			}
-		}()
-
-		http.Redirect(w, r, cachedURL, http.StatusTemporaryRedirect)
-		return
-	}
-
-	if err != nil {
-		log.Printf("--> ❄️ [CACHE MISS] Redis get returned error (normal if first time): %v", err)
 	}
 
 	// 3. Query PostgreSQL for the full URL record (to check expiration reliably)
@@ -335,13 +338,13 @@ func (h *URLHandler) Redirect(w http.ResponseWriter, r *http.Request) {
 			ttl = time.Minute
 		}
 	}
-
-	if setErr := h.RedisClient.Set(ctx, cacheKey, originalURL, ttl).Err(); setErr != nil {
-		log.Printf("--> ⚠️ [REDIS SET ERROR] Failed to write to cache: %v", setErr)
-	} else {
-		log.Printf("--> ✅ [CACHE POPULATED] Successfully cached '%s' in Redis", cacheKey)
+	if h.CacheEnabled {
+		if setErr := h.RedisClient.Set(ctx, cacheKey, originalURL, ttl).Err(); setErr != nil {
+			log.Printf("--> ⚠️ [REDIS SET ERROR] Failed to write to cache: %v", setErr)
+		} else {
+			log.Printf("--> ✅ [CACHE POPULATED] Successfully cached '%s' in Redis", cacheKey)
+		}
 	}
-
 	log.Printf("--> [5] Redirecting '%s' to '%s' via Database fallback", shortCode, originalURL)
 
 	go func() {
