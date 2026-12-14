@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"strings"
 	"time"
@@ -69,11 +70,11 @@ func main() {
 		if err != nil {
 			log.Fatalf("Failed to create Kafka SASL mechanism: %v", err)
 		}
-		
+
 		kafkaDialer = &kafka.Dialer{
-			Timeout:       10 * time.Second,
-			DualStack:     true,
-			TLS:           &tls.Config{
+			Timeout:   10 * time.Second,
+			DualStack: true,
+			TLS: &tls.Config{
 				InsecureSkipVerify: true, // Quick fix for testing, or load Aiven's CA cert properly
 			}, // Required for Aiven cloud connection
 			SASLMechanism: mechanism,
@@ -92,8 +93,8 @@ func main() {
 		Topic:    "click-events",
 		Balancer: &kafka.LeastBytes{},
 		Transport: &kafka.Transport{
-			TLS:       kafkaDialer.TLS,
-			SASL:      kafkaDialer.SASLMechanism,
+			TLS:         kafkaDialer.TLS,
+			SASL:        kafkaDialer.SASLMechanism,
 			DialTimeout: kafkaDialer.Timeout,
 		},
 	}
@@ -101,15 +102,15 @@ func main() {
 
 	// Pass kafkaWriter into your URLHandler so it's not nil
 	urlHandler = &handlers.URLHandler{
-		DB:          pgPool,
-		RedisClient: redisClient,
-		KafkaWriter: kafkaWriter,
-		URLSvc:      urlSvc,
+		DB:           pgPool,
+		RedisClient:  redisClient,
+		KafkaWriter:  kafkaWriter,
+		URLSvc:       urlSvc,
 		CacheEnabled: os.Getenv("CACHE_ENABLED") != "false",
 	}
-	
+
 	log.Printf("Redirect cache enabled: %v", urlHandler.CacheEnabled)
-	
+
 	log.Println("--> 🚀 Starting Kafka analytics consumer worker...")
 	go func() {
 		if err := service.StartAnalyticsConsumerWithDialer(kafkaBroker, pgPool, kafkaDialer); err != nil {
@@ -119,7 +120,7 @@ func main() {
 
 	// 5. Setup HTTP routes & Middleware
 	mux := http.NewServeMux()
-	
+
 	authHandler := &handlers.AuthHandler{
 		DB: pgPool,
 	}
@@ -132,7 +133,7 @@ func main() {
 	mux.HandleFunc("DELETE /api/v1/url/delete", middleware.AuthMiddleware(urlHandler.DeleteURL))
 	mux.HandleFunc("GET /api/v1/analytics", middleware.AuthMiddleware(urlHandler.GetAnalytics))
 	mux.HandleFunc("GET /dashboard.html", middleware.AuthMiddleware(urlHandler.Dashboard))
-	
+
 	secureAndRateLimitedHandler := middleware.RateLimiter(redisClient, 20, 1*time.Minute)(
 		middleware.OptionalAuthMiddleware(urlHandler.ShortenURL),
 	)
@@ -183,12 +184,20 @@ func main() {
 		urlHandler.Redirect(w, r)
 	})
 
+	// Optional pprof server (profiling), on its own port, off by default
+	if os.Getenv("PPROF_ENABLED") == "true" {
+		go func() {
+			log.Println("--> 🔬 pprof enabled on :6060")
+			log.Println(http.ListenAndServe("0.0.0.0:6060", nil))
+		}()
+	}
+
 	// 6. Start Server
 	port := cfg.Port
 	if port == "" {
 		port = "8080"
 	}
-	
+
 	log.Printf("Brevity production server running on port %s...", port)
 	if err := http.ListenAndServe(":"+port, mux); err != nil {
 		log.Fatalf("Server failed to start: %v", err)

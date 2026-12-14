@@ -47,5 +47,17 @@ compared only against other runs in this document.
 
 ### Results
 
-Run	           Change	Rate	    p50	         p95	              p99	        Error rate
-001 baseline	none	2,000 req/s	1.03	1.80 (1.70 to 1.88)	4.03 (3.43 to 4.48)	    0%
+Run	            Change	Rate	    p50	    p95	                  p99	                    Error rate
+001 baseline	none	2,000 req/s	1.03	1.80 (1.70 to 1.88)	  4.03 (3.43 to 4.48)	    0%
+
+### Cache On vs Cache Off
+Config	                       p50	    p95	    p99	    Failed	Dropped
+Cache on (baseline median)	   1.03	    1.80	4.03	0	    0
+Cache off (median of r1 to r3) 1.30	    2.64	5.74	0	    0
+Difference	                   +26%	    +47%	+42%
+
+### Finding Bottleneck
+The rules:
+T = 20 ms (p99 must stay under this)
+failed requests under 1%
+dropped_iterations = 0
